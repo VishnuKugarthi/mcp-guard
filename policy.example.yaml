@@ -1,0 +1,165 @@
+# mcp-guard example policy configuration
+# Validate with: mcp-guard validate --policy policy.example.yaml
+
+version: "1"
+
+# Default posture for tools not matched by an explicit rule ("allow" or "deny")
+defaultAction: allow
+
+# Security scanner settings
+scanners:
+  secrets:
+    enabled: true
+    action: REDACT
+    allowlistPatterns:
+      - "^AKIAIOSFODNN7EXAMPLE$"
+      - "^sk-(?:example|placeholder|dummy)-"
+  injection:
+    enabled: true
+    action: FLAG
+  toolPoisoning:
+    enabled: true
+    blockOnRugPull: true
+    lockfilePath: mcp-guard.lock.json
+
+# Global fallback rate limits per (sessionId, toolName)
+rateLimits:
+  maxCallsPerMinute: 60
+  maxCallsPerSession: 500
+
+# Resource URI access controls
+resources:
+  defaultAction: deny
+  allow:
+    - "file:///workspace/*"
+    - "file:///demo/*"
+    - "github://repos/*"
+    - "wiki://*"
+  deny:
+    - "file://*/.env*"
+    - "file://*/.ssh/*"
+    - "file:///etc/*"
+
+# Role-based access control (RBAC) policies using glob patterns
+roles:
+  readonly:
+    description: Read-only analysts and auditors with access to inspection tools only
+    defaultAction: deny
+    allow:
+      - "wiki_*"
+      - "servicenow_*"
+      - "snowflake_*"
+      - "read_file"
+      - "run_sql"
+      - "fetch_url"
+      - "get_github_issue"
+    deny:
+      - "delete_*"
+      - "jira_*"
+
+  engineer:
+    description: Developers with access to operational tools excluding destructive deletes
+    defaultAction: deny
+    allow:
+      - "jira_*"
+      - "snowflake_*"
+      - "servicenow_*"
+      - "wiki_*"
+      - "read_file"
+      - "run_sql"
+      - "fetch_url"
+      - "get_github_issue"
+    deny:
+      - "delete_*"
+
+  admin:
+    description: Platform administrators with broad tool access (destructive delete tools remain denied by tool rules)
+    defaultAction: allow
+    allow:
+      - "jira_*"
+      - "snowflake_*"
+      - "servicenow_*"
+      - "wiki_*"
+      - "read_file"
+      - "run_sql"
+      - "fetch_url"
+      - "get_github_issue"
+
+# Tool RBAC and argument guardrail rules
+rules:
+  - tool: read_file
+    action: allow
+    description: Allow reading workspace files while blocking traversal and secret paths
+    maxCallsPerMinute: 30
+    arguments:
+      path:
+        blockPathTraversal: true
+        deny:
+          - "\\.env"
+          - "\\.ssh"
+          - "id_rsa"
+          - "/etc/passwd"
+
+  - tool: run_sql
+    action: allow
+    description: Allow read-only SQL queries and block destructive DDL/DML statements
+    maxCallsPerMinute: 20
+    arguments:
+      query:
+        caseInsensitive: true
+        blockDestructiveSql: true
+        allow:
+          - "^\\s*(?:SELECT|WITH|EXPLAIN)\\b"
+
+  - tool: snowflake_query
+    action: allow
+    description: Allow read-only Snowflake queries while blocking destructive SQL statements
+    maxCallsPerMinute: 20
+    arguments:
+      query:
+        caseInsensitive: true
+        blockDestructiveSql: true
+        allow:
+          - "^\\s*(?:SELECT|WITH|EXPLAIN)\\b"
+
+  - tool: jira_create_ticket
+    action: allow
+    roles:
+      - engineer
+      - admin
+    description: Allow engineers and admins to create Jira tickets
+
+  - tool: servicenow_get_incident
+    action: allow
+    description: Allow retrieving ServiceNow incident details
+
+  - tool: wiki_read_doc
+    action: allow
+    description: Allow reading wiki documentation while blocking path traversal attempts
+    arguments:
+      path:
+        blockPathTraversal: true
+
+  - tool: fetch_url
+    action: allow
+    description: Restrict outbound HTTP fetches to approved public domains
+    maxCallsPerMinute: 15
+    arguments:
+      url:
+        caseInsensitive: true
+        allowedDomains:
+          - api.github.com
+          - docs.modelcontextprotocol.io
+          - example.com
+        deny:
+          - "^http://"
+
+  - tool: get_github_issue
+    action: allow
+    description: Allow reading GitHub issues with tighter retry circuit breaker
+    maxCallsPerMinute: 25
+    maxCallsPerSession: 100
+
+  - tool: "delete_*"
+    action: deny
+    description: Block all destructive delete tools by default
