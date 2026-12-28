@@ -9,3 +9,5 @@ coverage/
 .env
 .env.*
 audit-report.*
+.claude/
+.github/modernize/

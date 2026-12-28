@@ -14,8 +14,8 @@ FROM node:22-alpine AS runtime
 LABEL org.opencontainers.image.title="mcp-guard" \
       org.opencontainers.image.description="Zero-config security proxy, tool-pinning engine, bidirectional scanner, and evaluation CLI for MCP servers." \
       org.opencontainers.image.vendor="mcp-guard" \
-      org.opencontainers.image.url="https://github.com/<your-username>/mcp-guard" \
-      org.opencontainers.image.source="https://github.com/<your-username>/mcp-guard"
+      org.opencontainers.image.url="https://github.com/VishnuKugarthi/mcp-guard" \
+      org.opencontainers.image.source="https://github.com/VishnuKugarthi/mcp-guard"
 
 WORKDIR /app
 ENV NODE_ENV=production

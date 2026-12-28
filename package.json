@@ -4,8 +4,25 @@
   "description": "Zero-config security proxy, tool-pinning engine, bidirectional scanner, and evaluation CLI for MCP servers.",
   "type": "module",
   "license": "MIT",
-  "author": "",
-  "homepage": "",
+  "author": "Vishnu Teja Kugarthi",
+  "homepage": "https://vitk.in/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/VishnuKugarthi/mcp-guard.git"
+  },
+  "bugs": {
+    "url": "https://github.com/VishnuKugarthi/mcp-guard/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "security",
+    "proxy",
+    "prompt-injection",
+    "secret-scanner",
+    "tool-pinning",
+    "ai-security"
+  ],
   "bin": {
     "mcp-guard": "./dist/cli.js"
   },
@@ -22,7 +39,8 @@
     "examples",
     "evals",
     "policy.example.yaml",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=20.0.0"

@@ -2,6 +2,7 @@
 
 **Zero-config security proxy, tool-pinning engine, bidirectional scanner, and automated evaluation CLI for Model Context Protocol (MCP) servers.**
 
+[![CI](https://github.com/VishnuKugarthi/mcp-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/VishnuKugarthi/mcp-guard/actions/workflows/ci.yml)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x_Strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#license)
@@ -217,7 +218,7 @@ npm --version
 ### 1. Clone, Install, and Build
 
 ```bash
-git clone https://github.com/<your-username>/mcp-guard.git
+git clone https://github.com/VishnuKugarthi/mcp-guard.git
 cd mcp-guard
 npm install
 npm run build
@@ -1207,7 +1208,6 @@ McpGuard/
       mcp-guard-sidecar.yaml  # Hardened K8s ConfigMap, sidecar Deployment, and Service
   benchmarks/
     run-benchmarks.ts         # 500-payload latency and memory benchmark script
-  demo-video/                 # Remotion demo videos (30s overview + 45s live CLI session)
   evals/
     security-suite.yaml       # 32-case deterministic red-team eval suite (22 attack, 10 benign)
     enterprise-suite.yaml     # Enterprise red-team eval suite (SSN, identity, mock workflows)
@@ -1266,7 +1266,7 @@ McpGuard/
 | **Path traversal & destructive SQL / SSRF domains** | Declarative Policy Engine (`src/policy/engine.ts`) with URL/double-encoding decoding and domain allowlists | ~0.0065 ms p50 (arg inspection) | Deterministic enforcement with clear rule IDs; relies on explicit tool argument rules and cannot replace OS-level sandboxing or database RBAC. |
 | **Runaway agent loops / resource exhaustion** | Sliding 60s and per-session circuit breaker (`src/policy/rate-limiter.ts`) | Microseconds (in-memory counter) | Enforces local per-process limits; distributed multi-replica clusters should pair with API gateway rate limiting. |
 | **Indirect prompt injection, Unicode smuggling, Base64 payloads** | Bidirectional injection scanner (`src/scanners/injection-scanner.ts`) | ~0.0068 ms p50 (response inspection) | Blocks known override patterns, zero-width/bidi/tag smuggling, and Base64 commands immediately; paraphrased social engineering or multi-turn injections split across calls can evade static heuristics where an offline LLM judge provides deeper semantic recall. |
-| **Unauthorized caller / tenant attribution** | CLI identity flags (`--actor`, `--team`, `--role`) and HTTP forwarding header / JWT payload extraction (`src/proxy/http-proxy.ts`) | Microseconds (header parse + base64url decode) | Decodes JWT payload claims for attribution only and does not perform cryptographic JWT signature verification; enforce mTLS/OIDC signature validation at the ingress gateway. |
+| **Unauthorized caller / tenant attribution** | CLI identity flags (`--actor`, `--team`, `--role`), optional `--trust-proxy-headers`, and Bearer JWT (`HS256`/`RS256` with `--jwt-secret` / `--jwt-public-key`) in `src/proxy/http-proxy.ts` | Microseconds (header parse + crypto verify) | Forwarding headers are disabled by default to prevent spoofing and `alg: "none"` is always rejected; configure `--jwt-secret` or `--jwt-public-key` (or terminate mTLS/OIDC at your ingress gateway) in production. |
 
 ### 1. Why Deterministic Scanners & SHA-256 Pinning Beat LLM-as-a-Judge Inline
 
