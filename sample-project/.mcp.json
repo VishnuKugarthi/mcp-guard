@@ -1,0 +1,76 @@
+{
+  "mcpServers": {
+    "sample-notes": {
+      "command": "node",
+      "args": [
+        "../dist/cli.js",
+        "proxy",
+        "--mode",
+        "enforce",
+        "--policy",
+        "./policy.yaml",
+        "--lockfile",
+        "./mcp-guard.lock.json",
+        "--actor",
+        "demo-user@example.com",
+        "--team",
+        "engineering",
+        "--role",
+        "engineer",
+        "--",
+        "node",
+        "--import",
+        "tsx",
+        "./servers/stdio/notes-fs-server.ts"
+      ]
+    },
+    "sample-data": {
+      "command": "node",
+      "args": [
+        "../dist/cli.js",
+        "proxy",
+        "--mode",
+        "enforce",
+        "--policy",
+        "./policy.yaml",
+        "--lockfile",
+        "./data-query.lock.json",
+        "--actor",
+        "demo-user@example.com",
+        "--team",
+        "engineering",
+        "--role",
+        "engineer",
+        "--",
+        "node",
+        "--import",
+        "tsx",
+        "./servers/stdio/data-query-server.ts"
+      ]
+    },
+    "sample-tickets": {
+      "command": "node",
+      "args": [
+        "../dist/cli.js",
+        "proxy",
+        "--mode",
+        "enforce",
+        "--policy",
+        "./policy.yaml",
+        "--lockfile",
+        "./tickets.lock.json",
+        "--actor",
+        "demo-user@example.com",
+        "--team",
+        "engineering",
+        "--role",
+        "engineer",
+        "--",
+        "node",
+        "--import",
+        "tsx",
+        "./servers/stdio/tickets-server.ts"
+      ]
+    }
+  }
+}

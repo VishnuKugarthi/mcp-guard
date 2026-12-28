@@ -1,0 +1,44 @@
+{
+  "name": "mcp-guard-sample-project",
+  "version": "1.0.0",
+  "description": "Ready-made demo project with 3 stdio MCP servers, 2 Streamable HTTP MCP servers, and optional remote MCP endpoint configs pre-wired for mcp-guard.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "validate": "node ../dist/cli.js validate --policy ./policy.yaml",
+    "pin:notes": "node ../dist/cli.js pin --lockfile ./mcp-guard.lock.json -- node --import tsx servers/stdio/notes-fs-server.ts",
+    "pin:data": "node ../dist/cli.js pin --lockfile ./data-query.lock.json -- node --import tsx servers/stdio/data-query-server.ts",
+    "pin:tickets": "node ../dist/cli.js pin --lockfile ./tickets.lock.json -- node --import tsx servers/stdio/tickets-server.ts",
+    "pin:all": "npm run pin:notes && npm run pin:data && npm run pin:tickets",
+    "start:weather": "tsx servers/http/weather-http-server.ts",
+    "start:docs": "tsx servers/http/docs-http-server.ts",
+    "guard:notes": "node ../dist/cli.js proxy --mode enforce --policy ./policy.yaml --lockfile ./mcp-guard.lock.json -- node --import tsx servers/stdio/notes-fs-server.ts",
+    "guard:data": "node ../dist/cli.js proxy --mode enforce --policy ./policy.yaml --lockfile ./data-query.lock.json -- node --import tsx servers/stdio/data-query-server.ts",
+    "guard:tickets": "node ../dist/cli.js proxy --mode enforce --policy ./policy.yaml --lockfile ./tickets.lock.json -- node --import tsx servers/stdio/tickets-server.ts",
+    "guard:http:weather": "node ../dist/cli.js proxy --mode enforce --policy ./policy.yaml --http http://127.0.0.1:3001/mcp --port 8787",
+    "guard:http:docs": "node ../dist/cli.js proxy --mode enforce --policy ./policy.yaml --http http://127.0.0.1:3002/mcp --port 8788",
+    "guard:remote:trello": "node ../dist/cli.js proxy --mode shadow --policy ./policy.yaml -- npx -y mcp-remote https://mcp.trello.com/v1",
+    "guard:remote:github": "node ../dist/cli.js proxy --mode shadow --policy ./policy.yaml -- npx -y mcp-remote https://api.githubcopilot.com/mcp/",
+    "guard:remote:notion": "node ../dist/cli.js proxy --mode shadow --policy ./policy.yaml -- npx -y mcp-remote https://mcp.notion.com/mcp",
+    "guard:remote:linear": "node ../dist/cli.js proxy --mode shadow --policy ./policy.yaml -- npx -y mcp-remote https://mcp.linear.app/mcp/readonly",
+    "guard:remote:cloudflare": "node ../dist/cli.js proxy --mode shadow --policy ./policy.yaml -- npx -y mcp-remote https://mcp.cloudflare.com/mcp",
+    "guard:remote:context7": "node ../dist/cli.js proxy --mode shadow --policy ./policy.yaml -- npx -y mcp-remote https://mcp.context7.com/mcp",
+    "guard:remote:http:cloudflare": "node ../dist/cli.js proxy --mode shadow --policy ./policy.yaml --http https://mcp.cloudflare.com/mcp --port 8791",
+    "guard:remote:http:context7": "node ../dist/cli.js proxy --mode shadow --policy ./policy.yaml --http https://mcp.context7.com/mcp --port 8790",
+    "test:guarded": "tsx client/test-client.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  }
+}

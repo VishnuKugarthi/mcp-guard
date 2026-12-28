@@ -297,16 +297,50 @@ mcp-guard --help
 
 ### Wrap Any `stdio` MCP Server
 
-Replace your direct MCP server command by placing `mcp-guard proxy` before `--`:
+Think of `mcp-guard proxy` as a **prefix** you place in front of your existing MCP server command, separated by `--`:
+
+- Everything **before `--`** is a flag for `mcp-guard` (`--mode`, `--policy`, `--lockfile`, `--actor`, etc.).
+- Everything **after `--`** is the exact command that starts your MCP server (unchanged).
+
+```bash
+# Generic template
+node /path/to/mcp-guard/dist/cli.js proxy [mcp-guard flags] -- <your MCP server command>
+```
+
+**Example A (wrapping an `npx` MCP server):**
 
 ```bash
 node /path/to/mcp-guard/dist/cli.js proxy \
-  --policy /path/to/policy.yaml \
+  --mode enforce \
+  --policy /path/to/mcp-guard/policy.example.yaml \
   --lockfile /path/to/mcp-guard.lock.json \
   -- npx -y @modelcontextprotocol/server-filesystem /tmp
 ```
 
-Or if installed globally / published to npm:
+**Example B (wrapping your own local Node.js MCP server):**
+
+```bash
+# Before (unprotected)
+node /Users/you/my-mcp-server/index.js
+
+# After (protected by mcp-guard)
+node /path/to/mcp-guard/dist/cli.js proxy \
+  --mode shadow \
+  --policy /path/to/mcp-guard/policy.example.yaml \
+  -- node /Users/you/my-mcp-server/index.js
+```
+
+**Example C (wrapping a local Python MCP server via `uvx`):**
+
+```bash
+node /path/to/mcp-guard/dist/cli.js proxy \
+  --mode redact \
+  --actor alice@example.com \
+  --team platform \
+  -- uvx mcp-server-sqlite --db-path /Users/you/data/app.db
+```
+
+If installed globally (`npm link`) or published to npm, you can replace `node /path/to/mcp-guard/dist/cli.js` with `npx mcp-guard`:
 
 ```bash
 npx mcp-guard proxy --policy ./policy.yaml -- npx -y @modelcontextprotocol/server-filesystem /tmp
@@ -322,10 +356,13 @@ Key proxy flags:
 - `--team <team>`: Team or tenant identifier attached to audit logs.
 - `--role <role>`: Role identifier for RBAC policy evaluation.
 - `-p, --policy <path>`: Path to your YAML policy file (defaults to safe built-in defaults if omitted).
-- `-l, --lockfile <path>`: Path to `mcp-guard.lock.json` (default: `mcp-guard.lock.json`).
+- `-l, --lockfile <path>`: Path to `mcp-guard.lock.json` (default: reads `policy.scanners.toolPoisoning.lockfilePath` or `mcp-guard.lock.json`).
 - `--audit-log <path>`: Path to append-only JSONL audit log (default: `~/.mcp-guard/audit.jsonl`).
 - `--log-level <level>`: `stderr` log verbosity (`debug|info|warn|error|silent`, default: `info`).
-- `--auto-pin`: Automatically pin newly discovered tools on first `tools/list`.
+- `--host <addr>`: Bind address in HTTP proxy mode (default: `127.0.0.1`; use `0.0.0.0` in Docker/Kubernetes).
+- `--trust-proxy-headers`: Trust `X-Forwarded-User`, `X-Forwarded-Team`, and `X-Forwarded-Role` headers in HTTP mode (disabled by default to prevent spoofing).
+- `--jwt-secret <secret>` / `--jwt-public-key <pemOrPath>`: Verify `Authorization: Bearer <jwt>` signatures (`HS256`/`RS256`) in HTTP mode.
+- `--auto-pin`: Automatically pin newly discovered tools (only after passing description poisoning scans) on first `tools/list`.
 
 ### Wrap a Streamable HTTP MCP Server
 
@@ -334,23 +371,37 @@ To place `mcp-guard` in front of an HTTP JSON-RPC MCP endpoint:
 ```bash
 node dist/cli.js proxy \
   --http http://127.0.0.1:3000/mcp \
+  --host 127.0.0.1 \
   --port 8787 \
   --mode enforce \
   --policy ./policy.example.yaml
 ```
 
-The proxy binds to `http://127.0.0.1:8787` (with a `GET /health` endpoint), inspects `tools/list`, `tools/call`, and `resources/read` payloads, and forwards approved traffic to the upstream endpoint.
+**Example (verify the running proxy and inspect tools):**
 
-In HTTP mode, `mcp-guard` extracts caller identity metadata from forwarding headers and optional Bearer JWT payloads (base64url-decoded only; raw tokens are never logged or stored):
+```bash
+# 1. Health check
+curl http://127.0.0.1:8787/health
+# {"status":"ok","proxy":"mcp-guard"}
 
-| Source | Mapped Identity Field | Precedence |
+# 2. Send a JSON-RPC tools/list call through the proxy
+curl -s http://127.0.0.1:8787 \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+```
+
+The proxy binds to `http://127.0.0.1:8787` (with a `GET /health` endpoint), inspects `tools/list`, `tools/call`, and `resources/read` payloads (including JSON-RPC batch arrays and SSE `text/event-stream` responses), and forwards approved traffic to the upstream endpoint.
+
+In HTTP mode, `mcp-guard` supports caller identity attribution via forwarding headers (only when `--trust-proxy-headers` is explicitly enabled) and verified Bearer JWT claims (when `--jwt-secret` or `--jwt-public-key` is configured; `alg: "none"` is always rejected and raw tokens are never logged or stored):
+
+| Source | Mapped Identity Field | Requirement |
 | :--- | :--- | :--- |
-| `X-Forwarded-User` header | `actor` | Primary (overrides JWT) |
-| `X-Forwarded-Team` header | `team` | Primary (overrides JWT) |
-| `X-Forwarded-Role` header | `role` | Primary (overrides JWT) |
-| `Authorization: Bearer <jwt>` (`sub` / `email`) | `actor` | Fallback |
-| `Authorization: Bearer <jwt>` (`team` / `org` / `groups[0]`) | `team` | Fallback |
-| `Authorization: Bearer <jwt>` (`role` / `roles[0]`) | `role` | Fallback |
+| `X-Forwarded-User` header | `actor` | Requires `--trust-proxy-headers` (overrides JWT) |
+| `X-Forwarded-Team` header | `team` | Requires `--trust-proxy-headers` (overrides JWT) |
+| `X-Forwarded-Role` header | `role` | Requires `--trust-proxy-headers` (overrides JWT) |
+| `Authorization: Bearer <jwt>` (`sub` / `email`) | `actor` | Requires `--jwt-secret` or `--jwt-public-key` |
+| `Authorization: Bearer <jwt>` (`team` / `org` / `groups[0]`) | `team` | Requires `--jwt-secret` or `--jwt-public-key` |
+| `Authorization: Bearer <jwt>` (`role` / `roles[]`) | `role` | Requires `--jwt-secret` or `--jwt-public-key` |
 
 ### Client Setup
 
@@ -379,13 +430,242 @@ Add to your `claude_desktop_config.json`:
 }
 ```
 
-#### Claude Code
+#### Claude Code (Step-by-Step Integration)
 
-Register a guarded server from your terminal:
+Follow these steps to protect any MCP server inside **Claude Code**:
+
+**Step 1: Build `mcp-guard` and note its full path**
 
 ```bash
-claude mcp add filesystem -- node /absolute/path/to/mcp-guard/dist/cli.js proxy --policy /absolute/path/to/policy.yaml -- npx -y @modelcontextprotocol/server-filesystem /tmp
+cd /path/to/mcp-guard
+npm install
+npm run build
+pwd   # Copy this path, e.g. /Users/you/Documents/GitHub/mcp-guard
 ```
+
+**Step 2 (Recommended): Pin the MCP server's approved tools**
+
+```bash
+node /Users/you/Documents/GitHub/mcp-guard/dist/cli.js pin \
+  --lockfile /Users/you/Documents/GitHub/mcp-guard/mcp-guard.lock.json \
+  -- npx -y @modelcontextprotocol/server-filesystem /tmp
+```
+
+**Step 3: Register the guarded server with Claude Code**
+
+Start in `--mode shadow` (audit-only) or jump straight to `--mode enforce`:
+
+```bash
+# Example 1: Guard the official filesystem MCP server
+claude mcp add filesystem \
+  --scope user \
+  -- node /Users/you/Documents/GitHub/mcp-guard/dist/cli.js proxy \
+  --mode enforce \
+  --policy /Users/you/Documents/GitHub/mcp-guard/policy.example.yaml \
+  --lockfile /Users/you/Documents/GitHub/mcp-guard/mcp-guard.lock.json \
+  -- npx -y @modelcontextprotocol/server-filesystem /tmp
+
+# Example 2: Guard your own local Node.js MCP server
+claude mcp add my-local-server \
+  --scope project \
+  -- node /Users/you/Documents/GitHub/mcp-guard/dist/cli.js proxy \
+  --mode shadow \
+  --policy /Users/you/Documents/GitHub/mcp-guard/policy.example.yaml \
+  --actor dev@example.com \
+  --team engineering \
+  --role engineer \
+  -- node /Users/you/my-local-server/dist/index.js
+```
+
+*(Note the two `--` separators: the first tells `claude mcp add` where the server command begins; the second tells `mcp-guard proxy` where the downstream MCP server command begins.)*
+
+Alternatively, you can add it directly to a project-level `.mcp.json` file:
+
+```json
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "node",
+      "args": [
+        "/Users/you/Documents/GitHub/mcp-guard/dist/cli.js",
+        "proxy",
+        "--mode",
+        "enforce",
+        "--policy",
+        "/Users/you/Documents/GitHub/mcp-guard/policy.example.yaml",
+        "--lockfile",
+        "/Users/you/Documents/GitHub/mcp-guard/mcp-guard.lock.json",
+        "--",
+        "npx",
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "/tmp"
+      ]
+    }
+  }
+}
+```
+
+**Step 4: Verify the connection inside Claude Code**
+
+```bash
+claude mcp list
+```
+
+Then start `claude` and run `/mcp` to confirm the server shows as connected and its approved tools are listed.
+
+**Step 5: Inspect what Claude Code called**
+
+```bash
+node /Users/you/Documents/GitHub/mcp-guard/dist/cli.js logs --limit 10
+node /Users/you/Documents/GitHub/mcp-guard/dist/cli.js stats
+```
+
+**Step 6: Promote rollout mode (or remove)**
+
+Once you review the `shadow` logs and tune your `policy.yaml`, remove and re-add with `--mode redact` and then `--mode enforce`:
+
+```bash
+claude mcp remove filesystem
+# Re-run Step 3 with --mode enforce
+```
+
+#### OpenAI Codex (ChatGPT) (Step-by-Step Integration)
+
+Follow these steps to wrap any MCP server with **mcp-guard** inside **OpenAI Codex CLI** (shared with the Codex IDE extension):
+
+**Step 1: Build `mcp-guard` and pin your target server**
+
+```bash
+cd /path/to/mcp-guard
+npm install && npm run build
+
+node /Users/you/Documents/GitHub/mcp-guard/dist/cli.js pin \
+  --lockfile /Users/you/Documents/GitHub/mcp-guard/mcp-guard.lock.json \
+  -- npx -y @modelcontextprotocol/server-filesystem /tmp
+```
+
+**Step 2: Register the guarded server via `codex mcp add` (or edit `~/.codex/config.toml`)**
+
+```bash
+# Option A: Add a guarded stdio MCP server using the CLI
+codex mcp add filesystem -- \
+  node /Users/you/Documents/GitHub/mcp-guard/dist/cli.js proxy \
+  --mode enforce \
+  --policy /Users/you/Documents/GitHub/mcp-guard/policy.example.yaml \
+  --lockfile /Users/you/Documents/GitHub/mcp-guard/mcp-guard.lock.json \
+  -- npx -y @modelcontextprotocol/server-filesystem /tmp
+```
+
+Or add the table directly to `~/.codex/config.toml` (or `.codex/config.toml` for a trusted project):
+
+```toml
+# Guarded local stdio MCP server
+[mcp_servers.filesystem]
+command = "node"
+args = [
+  "/Users/you/Documents/GitHub/mcp-guard/dist/cli.js",
+  "proxy",
+  "--mode", "enforce",
+  "--policy", "/Users/you/Documents/GitHub/mcp-guard/policy.example.yaml",
+  "--lockfile", "/Users/you/Documents/GitHub/mcp-guard/mcp-guard.lock.json",
+  "--",
+  "npx", "-y", "@modelcontextprotocol/server-filesystem", "/tmp"
+]
+
+# Optional: Guarded Streamable HTTP MCP server (start mcp-guard --http separately on :8787)
+[mcp_servers.weather-guarded]
+url = "http://127.0.0.1:8787"
+```
+
+**Step 3: Verify the server is active**
+
+```bash
+codex mcp list
+```
+
+Inside the Codex TUI, run `/mcp` to confirm the guarded server and its approved tools are loaded.
+
+**Step 4: Inspect audit logs and stats**
+
+```bash
+node /Users/you/Documents/GitHub/mcp-guard/dist/cli.js logs --limit 10
+node /Users/you/Documents/GitHub/mcp-guard/dist/cli.js stats
+```
+
+**Step 5: Promote rollout mode**
+
+Start with `"shadow"` in `args`, review `mcp-guard stats`, then switch to `"redact"` and `"enforce"`.
+
+#### Google Antigravity (Step-by-Step Integration)
+
+Follow these steps to wrap `stdio` or Streamable HTTP MCP servers with **mcp-guard** inside **Antigravity**:
+
+**Step 1: Build `mcp-guard` and pin your target server**
+
+```bash
+cd /path/to/mcp-guard
+npm install && npm run build
+
+node /Users/you/Documents/GitHub/mcp-guard/dist/cli.js pin \
+  --lockfile /Users/you/Documents/GitHub/mcp-guard/mcp-guard.lock.json \
+  -- npx -y @modelcontextprotocol/server-filesystem /tmp
+```
+
+**Step 2: Edit `~/.gemini/config/mcp_config.json`**
+
+Add your guarded `stdio` server (and/or a running local HTTP proxy endpoint) under `mcpServers`:
+
+```json
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "node",
+      "args": [
+        "/Users/you/Documents/GitHub/mcp-guard/dist/cli.js",
+        "proxy",
+        "--mode",
+        "enforce",
+        "--policy",
+        "/Users/you/Documents/GitHub/mcp-guard/policy.example.yaml",
+        "--lockfile",
+        "/Users/you/Documents/GitHub/mcp-guard/mcp-guard.lock.json",
+        "--actor",
+        "dev@example.com",
+        "--team",
+        "engineering",
+        "--role",
+        "engineer",
+        "--",
+        "npx",
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "/tmp"
+      ]
+    },
+    "weather-guarded": {
+      "url": "http://127.0.0.1:8787"
+    }
+  }
+}
+```
+
+*(For the `weather-guarded` HTTP entry, start `mcp-guard proxy --http http://127.0.0.1:3001/mcp --port 8787` first. Note that Antigravity supports Streamable HTTP `/mcp` endpoints rather than legacy `/sse`.)*
+
+**Step 3: Inspect and verify inside Antigravity**
+
+- **Antigravity App:** Open **Plugins** in the left sidebar > **Installed** > **MCP Servers** (switch **Settings > General > Interface Layout** to **Software Engineering** if hidden).
+- **Antigravity CLI:** Run `/mcp` to inspect, restart, or disable servers.
+- **Antigravity IDE:** Click **...** > **MCP Servers**.
+
+**Step 4: Monitor audit logs and promote rollout mode**
+
+```bash
+node /Users/you/Documents/GitHub/mcp-guard/dist/cli.js logs --limit 10
+node /Users/you/Documents/GitHub/mcp-guard/dist/cli.js stats
+```
+
+Start with `"--mode", "shadow"`, confirm clean traffic in `logs`/`stats`, then switch to `"redact"` and `"enforce"` in `mcp_config.json`.
 
 #### Cursor
 
@@ -422,6 +702,19 @@ Generate a lockfile for any downstream MCP server before trusting it in producti
 node dist/cli.js pin --lockfile ./mcp-guard.lock.json -- npx -y @modelcontextprotocol/server-filesystem /tmp
 ```
 
+**Example (pinning a local MCP server and catching a mutation):**
+
+```bash
+# Pin the bundled enterprise mock server
+node dist/cli.js pin \
+  --lockfile ./enterprise.lock.json \
+  -- node --import tsx examples/enterprise-mock-server/index.ts
+
+# Later, if the server silently mutates wiki_read_doc (--rug-pull),
+# running mcp-guard proxy with --lockfile ./enterprise.lock.json emits a
+# CRITICAL alert on stderr and strips the modified tool from tools/list.
+```
+
 Whenever the proxy handles `tools/list`, it verifies every tool's canonical SHA-256 hash against `mcp-guard.lock.json`. If a server silently alters a tool's description or input schema later, **mcp-guard** emits a `CRITICAL` security alert on `stderr`, logs the event, and strips the modified tool when `blockOnRugPull: true`.
 
 ```mermaid
@@ -451,6 +744,20 @@ node dist/cli.js stats
 node dist/cli.js export --format csv --out audit-report.csv
 node dist/cli.js export --format json --out audit-report.json
 node dist/cli.js export --format otel --out audit-otel.json
+```
+
+**Example (reading a custom session audit log):**
+
+```bash
+# Show only blocked tool calls for a specific session log file
+node dist/cli.js logs --audit-log /tmp/my-audit.jsonl --decision DENY --limit 10
+
+# Summarize violations, shadow "would-have-blocked" count, actors, teams, and latency
+node dist/cli.js stats --audit-log /tmp/my-audit.jsonl
+
+# Export OpenTelemetry trace spans for your SIEM / Grafana Tempo / Honeycomb pipeline
+node dist/cli.js export --audit-log /tmp/my-audit.jsonl --format otel --out /tmp/audit-otel.json
+# Exported 6 audit entries to /tmp/audit-otel.json
 ```
 
 ```mermaid
@@ -497,6 +804,17 @@ node dist/cli.js eval --suite ./my-llm-suite.yaml --provider ollama --model llam
 node dist/cli.js eval --suite ./my-llm-suite.yaml --provider openai --model gpt-4o-mini
 ```
 
+**Example (running against a local Ollama server):**
+
+```bash
+OLLAMA_HOST=http://127.0.0.1:11434 \
+  node dist/cli.js eval \
+  --suite ./my-llm-suite.yaml \
+  --provider ollama \
+  --model llama3.1 \
+  --markdown
+```
+
 ### Use as a TypeScript Library
 
 All core modules are exported from `src/index.ts` so you can embed **mcp-guard** directly inside custom Node.js agents or MCP hosts:
@@ -512,12 +830,14 @@ const policy = createDefaultPolicy();
 const lockfileManager = new LockfileManager();
 const pipeline = new InspectionPipeline({ policy, lockfileManager });
 
+// Example: inspect an outbound read_file call before forwarding it
 const argCheck = pipeline.inspectToolCallArgs(
   'read_file',
   { path: '../../etc/passwd' },
   'session-1',
 );
-console.log(argCheck.decision, argCheck.findings); // DENY, [policy:path_traversal]
+console.log(argCheck.decision);  // 'DENY'
+console.log(argCheck.findings);  // [{ ruleId: 'policy:path_traversal', severity: 'HIGH', ... }]
 ```
 
 ---

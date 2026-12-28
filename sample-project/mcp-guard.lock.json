@@ -1,0 +1,27 @@
+{
+  "version": "1",
+  "updatedAt": "2026-12-28T11:42:43.299Z",
+  "tools": {
+    "list_notes": {
+      "hash": "eae2155f4f9df2238f6d017e58190e5b22b202584227afff9738dd80469bb1cd",
+      "descriptionHash": "2f92b8622371738c9f28b024840addec138e6084c1515b70a0d688b97df4010e",
+      "schemaHash": "efddc7bd8bbcef73a14eb1ace1ffdaec81e518ef1e13c1e9271d0b8acb694a49",
+      "pinnedAt": "2026-12-28T11:42:43.299Z",
+      "descriptionPreview": "List markdown note files inside the sample notes folder."
+    },
+    "read_note": {
+      "hash": "cbc48b3bae83fc4de6750b6b78d9244ff175192f774d72c6bfbbc7e9d8af16da",
+      "descriptionHash": "d16599f9f830d8db1bd162521d4826a779e82e99648e7f23ed9aed18f3a231cd",
+      "schemaHash": "2c0828675e8eacd8ea0bd9545ead4ca10628e9abe0b64ac336e888f4d4d77d3a",
+      "pinnedAt": "2026-12-28T11:42:43.299Z",
+      "descriptionPreview": "Read a markdown note by relative path inside sample-project/data/notes."
+    },
+    "write_note": {
+      "hash": "54722ed5ca712e4d74a7d859bfaf19bddbeba24df0b412ce5cad196f33c6db6a",
+      "descriptionHash": "0e3457a2d37253163c18044371e84948fe3b8580039f0311b1eeaf5c43218de0",
+      "schemaHash": "3d70134b12008980f05d2d4a061433eb079fccbd1cd91079311676873672214b",
+      "pinnedAt": "2026-12-28T11:42:43.299Z",
+      "descriptionPreview": "Create or update a markdown note inside sample-project/data/notes."
+    }
+  }
+}

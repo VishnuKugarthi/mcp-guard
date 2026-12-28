@@ -1,0 +1,58 @@
+{
+  "mcpServers": {
+    "sample-notes": {
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/../dist/cli.js",
+        "proxy",
+        "--mode",
+        "enforce",
+        "--policy",
+        "${workspaceFolder}/policy.yaml",
+        "--lockfile",
+        "${workspaceFolder}/mcp-guard.lock.json",
+        "--",
+        "node",
+        "--import",
+        "tsx",
+        "${workspaceFolder}/servers/stdio/notes-fs-server.ts"
+      ]
+    },
+    "sample-data": {
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/../dist/cli.js",
+        "proxy",
+        "--mode",
+        "enforce",
+        "--policy",
+        "${workspaceFolder}/policy.yaml",
+        "--lockfile",
+        "${workspaceFolder}/data-query.lock.json",
+        "--",
+        "node",
+        "--import",
+        "tsx",
+        "${workspaceFolder}/servers/stdio/data-query-server.ts"
+      ]
+    },
+    "sample-tickets": {
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/../dist/cli.js",
+        "proxy",
+        "--mode",
+        "enforce",
+        "--policy",
+        "${workspaceFolder}/policy.yaml",
+        "--lockfile",
+        "${workspaceFolder}/tickets.lock.json",
+        "--",
+        "node",
+        "--import",
+        "tsx",
+        "${workspaceFolder}/servers/stdio/tickets-server.ts"
+      ]
+    }
+  }
+}

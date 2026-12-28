@@ -1,0 +1,27 @@
+{
+  "version": "1",
+  "updatedAt": "2026-12-28T11:42:44.305Z",
+  "tools": {
+    "list_tickets": {
+      "hash": "7f5a75d8c10bfbb038f7ef7061e8d19f2097cc2c11481a01a2bf1def93089080",
+      "descriptionHash": "4a70fb7ac3076dacfe731dfee83f5ca9a53743cfc1aa22d7d70c66b38df3163c",
+      "schemaHash": "efddc7bd8bbcef73a14eb1ace1ffdaec81e518ef1e13c1e9271d0b8acb694a49",
+      "pinnedAt": "2026-12-28T11:42:44.305Z",
+      "descriptionPreview": "List sample support tickets."
+    },
+    "get_ticket": {
+      "hash": "0c5990d635d6e8c373ace458adcc300cfb94a8624c4ae47f7820c22c73401896",
+      "descriptionHash": "885455a975852f22265306e11d1f3b4d10a3a38c649de4f41f6b5899fc0917a9",
+      "schemaHash": "5056752727983f0b39dc66e8dd1f0ade6b8b675f9203a6e026b9e9e64e7e5ce4",
+      "pinnedAt": "2026-12-28T11:42:44.305Z",
+      "descriptionPreview": "Fetch a support ticket by ID."
+    },
+    "create_ticket": {
+      "hash": "20f21feb30ababffad27dff89a8dff68ff2a587c697a8841644c956d5e53cac9",
+      "descriptionHash": "90619a3b8cc2c6b34c94fc6c22a650d7f3fc21553e1630d1000f1631321a935f",
+      "schemaHash": "0280af1983e19ffc4f471231ac53869d967ce80ebae8fda760fa8cc5885254b3",
+      "pinnedAt": "2026-12-28T11:42:44.305Z",
+      "descriptionPreview": "Create a new simulated support ticket."
+    }
+  }
+}

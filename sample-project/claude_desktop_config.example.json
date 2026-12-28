@@ -1,0 +1,58 @@
+{
+  "mcpServers": {
+    "sample-notes": {
+      "command": "node",
+      "args": [
+        "/ABSOLUTE/PATH/TO/mcp-guard/dist/cli.js",
+        "proxy",
+        "--mode",
+        "enforce",
+        "--policy",
+        "/ABSOLUTE/PATH/TO/mcp-guard/sample-project/policy.yaml",
+        "--lockfile",
+        "/ABSOLUTE/PATH/TO/mcp-guard/sample-project/mcp-guard.lock.json",
+        "--",
+        "node",
+        "--import",
+        "tsx",
+        "/ABSOLUTE/PATH/TO/mcp-guard/sample-project/servers/stdio/notes-fs-server.ts"
+      ]
+    },
+    "sample-data": {
+      "command": "node",
+      "args": [
+        "/ABSOLUTE/PATH/TO/mcp-guard/dist/cli.js",
+        "proxy",
+        "--mode",
+        "enforce",
+        "--policy",
+        "/ABSOLUTE/PATH/TO/mcp-guard/sample-project/policy.yaml",
+        "--lockfile",
+        "/ABSOLUTE/PATH/TO/mcp-guard/sample-project/data-query.lock.json",
+        "--",
+        "node",
+        "--import",
+        "tsx",
+        "/ABSOLUTE/PATH/TO/mcp-guard/sample-project/servers/stdio/data-query-server.ts"
+      ]
+    },
+    "sample-tickets": {
+      "command": "node",
+      "args": [
+        "/ABSOLUTE/PATH/TO/mcp-guard/dist/cli.js",
+        "proxy",
+        "--mode",
+        "enforce",
+        "--policy",
+        "/ABSOLUTE/PATH/TO/mcp-guard/sample-project/policy.yaml",
+        "--lockfile",
+        "/ABSOLUTE/PATH/TO/mcp-guard/sample-project/tickets.lock.json",
+        "--",
+        "node",
+        "--import",
+        "tsx",
+        "/ABSOLUTE/PATH/TO/mcp-guard/sample-project/servers/stdio/tickets-server.ts"
+      ]
+    }
+  }
+}

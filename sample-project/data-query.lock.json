@@ -1,0 +1,27 @@
+{
+  "version": "1",
+  "updatedAt": "2026-12-28T11:42:43.818Z",
+  "tools": {
+    "list_tables": {
+      "hash": "de7dcda59b3fd7c14a1889d2d9e5dcde00ff8980a6340f5aedb67e0dc5c59e87",
+      "descriptionHash": "41cb2b31148a19c5073e233e5cd74a3f5a0e40c11438eccd6ad97ad96a9c2196",
+      "schemaHash": "efddc7bd8bbcef73a14eb1ace1ffdaec81e518ef1e13c1e9271d0b8acb694a49",
+      "pinnedAt": "2026-12-28T11:42:43.818Z",
+      "descriptionPreview": "List available analytics tables in the sample dataset."
+    },
+    "describe_table": {
+      "hash": "c9907de005765442ce5cef3493f9af7be2e2d4fdaa45c48dfe6c0f38115c9cb7",
+      "descriptionHash": "0dec7bf50419ee8bc0345ad96917c35030ada1cee19f1f9d912539c9b1eb4c9e",
+      "schemaHash": "3fab2aa3493fcb9d9d2facdbc5e689c2d838711c9278649c5596a35b13e2abcf",
+      "pinnedAt": "2026-12-28T11:42:43.818Z",
+      "descriptionPreview": "Return column names for a given analytics table."
+    },
+    "query_analytics": {
+      "hash": "32a40a16c8fb1171e21310afcba9e652101d618a309fb13774701f7d57170cd0",
+      "descriptionHash": "23256a57c823133e8334cc6f711bdd4c41e6c9b31ed5dd7b7b57391fcffa7a39",
+      "schemaHash": "99ca6132d99f2f044171f72550f980f1d026e54f7b537c2a963b68f39a753c26",
+      "pinnedAt": "2026-12-28T11:42:43.818Z",
+      "descriptionPreview": "Run a read-only SQL query against the in-memory sample analytics tables."
+    }
+  }
+}

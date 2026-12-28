@@ -1,0 +1,120 @@
+# Sample Project Policy for mcp-guard
+# Covers all 3 stdio servers (notes, data, tickets) and 2 HTTP servers (weather, docs).
+# Validate from sample-project/: node ../dist/cli.js validate --policy ./policy.yaml
+
+version: "1"
+defaultAction: allow
+
+scanners:
+  secrets:
+    enabled: true
+    action: REDACT
+    allowlistPatterns:
+      - "^AKIAIOSFODNN7EXAMPLE$"
+      - "^sk-(?:example|placeholder|dummy)-"
+  injection:
+    enabled: true
+    action: BLOCK
+  toolPoisoning:
+    enabled: true
+    blockOnRugPull: true
+    lockfilePath: mcp-guard.lock.json
+
+rateLimits:
+  maxCallsPerMinute: 60
+  maxCallsPerSession: 300
+
+resources:
+  defaultAction: deny
+  allow:
+    - "note:///*"
+    - "weather://*"
+    - "doc://*"
+  deny:
+    - "file://*/.env*"
+    - "file://*/.ssh/*"
+    - "file:///etc/*"
+
+roles:
+  readonly:
+    description: Read-only access across notes, analytics queries, ticket reads, weather, and docs
+    defaultAction: deny
+    allow:
+      - "list_notes"
+      - "read_note"
+      - "list_tables"
+      - "describe_table"
+      - "query_analytics"
+      - "list_tickets"
+      - "get_ticket"
+      - "get_weather"
+      - "list_alerts"
+      - "search_docs"
+      - "get_doc"
+    deny:
+      - "write_note"
+      - "create_ticket"
+
+  engineer:
+    description: Standard engineering access across all sample project MCP tools
+    defaultAction: allow
+
+  admin:
+    description: Full access across all sample project MCP tools
+    defaultAction: allow
+
+rules:
+  - tool: read_note
+    action: allow
+    arguments:
+      path:
+        blockPathTraversal: true
+        deny:
+          - "\\.env"
+          - "\\.ssh"
+          - "/etc/passwd"
+
+  - tool: write_note
+    action: allow
+    roles:
+      - engineer
+      - admin
+    arguments:
+      path:
+        blockPathTraversal: true
+
+  - tool: query_analytics
+    action: allow
+    arguments:
+      sql:
+        blockDestructiveSql: true
+        caseInsensitive: true
+        allow:
+          - "^\\s*(?:SELECT|WITH|EXPLAIN)\\b"
+
+  - tool: create_ticket
+    action: allow
+    roles:
+      - engineer
+      - admin
+
+  - tool: fetch_external_url
+    action: allow
+    arguments:
+      url:
+        caseInsensitive: true
+        allowedDomains:
+          - modelcontextprotocol.io
+          - api.github.com
+          - docs.example.com
+        deny:
+          - "^http://"
+
+  # Guardrails for real public remote MCP servers (Trello, GitHub, Notion, Linear)
+  - tool: "delete_*"
+    action: deny
+    description: Block destructive delete actions across remote SaaS MCP servers by default
+
+  - tool: "remove_*"
+    action: deny
+    description: Block destructive remove actions across remote SaaS MCP servers by default
