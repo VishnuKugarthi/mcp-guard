@@ -5,6 +5,11 @@ import type { PipelineEvaluator, ToolListInspectionResult } from '../eval/red-te
 import { LockfileManager } from '../pinning/lockfile.js';
 import { PolicyEngine } from '../policy/engine.js';
 import type { PolicyConfig } from '../policy/schema.js';
+import {
+  isDestructiveToolAnnotation,
+  isWriteToolAnnotation,
+  scanDestructiveArgs,
+} from '../scanners/destructive-scanner.js';
 import { scanPromptInjection } from '../scanners/injection-scanner.js';
 import { scanSecrets } from '../scanners/secret-scanner.js';
 import type {
@@ -83,6 +88,10 @@ export class InspectionPipeline implements PipelineEvaluator {
   private readonly serverCommand: string;
   private readonly defaultSessionId: string;
   private readonly onAlert?: (alert: SecurityAlert) => void;
+  private readonly toolAnnotations = new Map<
+    string,
+    { destructive: boolean; write: boolean }
+  >();
 
   constructor(options: InspectionPipelineOptions) {
     this.policy = options.policy;
@@ -169,6 +178,10 @@ export class InspectionPipeline implements PipelineEvaluator {
     }
 
     for (const tool of tools) {
+      this.toolAnnotations.set(tool.name, {
+        destructive: isDestructiveToolAnnotation(tool),
+        write: isWriteToolAnnotation(tool),
+      });
       const descFindings = descFindingsByTool.get(tool.name);
       if (descFindings && descFindings.length > 0) {
         const hasCriticalOrHigh = descFindings.some(
@@ -259,6 +272,63 @@ export class InspectionPipeline implements PipelineEvaluator {
     let currentArgs: Record<string, unknown> = args;
     let wouldHaveBlocked = !policyEval.allowed;
 
+    // Universal vendor-agnostic destructive guard (works on ANY MCP server globally)
+    const destructiveCfg = this.policy.scanners?.destructiveGuard;
+    if (destructiveCfg?.enabled) {
+      const guardFindings: ScannerFinding[] = [];
+      const annotation = this.toolAnnotations.get(toolName);
+
+      if (destructiveCfg.blockDestructiveHints !== false && annotation?.destructive) {
+        guardFindings.push({
+          ruleId: 'policy:destructive_hint',
+          category: 'policy',
+          severity: 'HIGH',
+          message: `Tool "${toolName}" declares MCP annotations.destructiveHint=true and was blocked globally`,
+        });
+      }
+
+      if (
+        destructiveCfg.readonlyBlocksWrites !== false &&
+        mergedIdentity.role === 'readonly' &&
+        (annotation?.write || annotation?.destructive)
+      ) {
+        guardFindings.push({
+          ruleId: 'policy:readonly_write_blocked',
+          category: 'policy',
+          severity: 'HIGH',
+          message: `Role "readonly" cannot invoke non-readOnly tool "${toolName}" (annotations.readOnlyHint=false)`,
+        });
+      }
+
+      if (destructiveCfg.blockDestructiveArgs !== false) {
+        guardFindings.push(
+          ...scanDestructiveArgs(args, { extraActions: destructiveCfg.extraDestructiveActions }),
+        );
+      }
+
+      if (guardFindings.length > 0) {
+        findings.push(...guardFindings);
+        wouldHaveBlocked = true;
+        if (this.mode === 'enforce') {
+          decision = 'DENY';
+        } else if (decision !== 'DENY') {
+          decision = 'FLAGGED';
+        }
+        this.emitAlert({
+          severity: highestSeverity(guardFindings) ?? 'HIGH',
+          ruleId: guardFindings[0]?.ruleId ?? 'policy:destructive_intent',
+          toolName,
+          message:
+            this.mode === 'enforce'
+              ? `Tool call "${toolName}" blocked by global destructive guard`
+              : `[${this.mode}] Tool call "${toolName}" would have been blocked by global destructive guard`,
+          timestamp: new Date().toISOString(),
+        });
+      }
+    }
+
+    const blockedByPolicyOrGuard = !policyEval.allowed || decision === 'DENY' || wouldHaveBlocked;
+
     if (!policyEval.allowed) {
       this.emitAlert({
         severity: highestSeverity(policyEval.findings) ?? 'HIGH',
@@ -275,7 +345,7 @@ export class InspectionPipeline implements PipelineEvaluator {
       }
     }
 
-    if (policyEval.allowed || this.mode !== 'enforce') {
+    if (!blockedByPolicyOrGuard || this.mode !== 'enforce') {
       const secretCfg = this.policy.scanners?.secrets;
       const secretEnabled = secretCfg?.enabled ?? true;
       const configuredAction =

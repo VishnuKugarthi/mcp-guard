@@ -5,6 +5,7 @@ export * from './policy/rate-limiter.js';
 export * from './policy/engine.js';
 export * from './pinning/lockfile.js';
 export * from './pinning/description-scanner.js';
+export * from './scanners/destructive-scanner.js';
 export * from './scanners/secret-scanner.js';
 export * from './scanners/injection-scanner.js';
 export * from './audit/logger.js';

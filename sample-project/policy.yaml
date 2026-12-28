@@ -19,6 +19,13 @@ scanners:
     enabled: true
     blockOnRugPull: true
     lockfilePath: mcp-guard.lock.json
+  # Vendor-agnostic global protection: catches destructive intents (delete/archive/close/purge)
+  # and MCP annotations.destructiveHint=true on ANY MCP server without hardcoding tool names.
+  destructiveGuard:
+    enabled: true
+    blockDestructiveHints: true
+    blockDestructiveArgs: true
+    readonlyBlocksWrites: true
 
 rateLimits:
   maxCallsPerMinute: 60

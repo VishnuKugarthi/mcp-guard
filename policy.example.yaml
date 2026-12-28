@@ -21,6 +21,12 @@ scanners:
     enabled: true
     blockOnRugPull: true
     lockfilePath: mcp-guard.lock.json
+  # Vendor-agnostic global protection for ANY MCP server (including multiplexed SaaS tools)
+  destructiveGuard:
+    enabled: true
+    blockDestructiveHints: true
+    blockDestructiveArgs: true
+    readonlyBlocksWrites: true
 
 # Global fallback rate limits per (sessionId, toolName)
 rateLimits:

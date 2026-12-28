@@ -5,7 +5,7 @@
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x_Strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#license)
-[![Tests](https://img.shields.io/badge/Tests-73%2F73_passing-brightgreen)](#measured-security-scorecard--benchmarks)
+[![Tests](https://img.shields.io/badge/Tests-11_suites_%7C_120_tests-brightgreen)](#measured-security-scorecard--benchmarks)
 [![Eval Recall](https://img.shields.io/badge/Red--Team_Recall-100%25-brightgreen)](#measured-security-scorecard--benchmarks)
 
 **mcp-guard** sits transparently between AI clients (Claude Desktop, Claude Code, Cursor, VS Code) and downstream MCP servers. It enforces declarative YAML policies, pins tool definitions with SHA-256 hashes to catch post-approval "rug pulls," scans outbound tool arguments for leaked secrets and PII, inspects inbound tool outputs and resources for indirect prompt injection, and logs every decision to a privacy-safe JSONL audit trail with sub-millisecond median overhead.
@@ -20,7 +20,7 @@ No external API keys are required to run the proxy, the live attack demo, or the
 - [How It Works](#how-it-works)
   - [Architecture Overview](#architecture-overview)
   - [Request Lifecycle](#request-lifecycle)
-  - [The Five Defense Layers](#the-five-defense-layers)
+  - [The Six Defense Layers](#the-six-defense-layers)
 - [Clone & Local Setup (Step by Step)](#clone--local-setup-step-by-step)
   - [Prerequisites](#prerequisites)
   - [1. Clone, Install, and Build](#1-clone-install-and-build)
@@ -62,10 +62,19 @@ When you connect an AI assistant to local MCP servers (filesystem, databases, Gi
 | **100% local & private** | No cloud proxy, no telemetry, and no external API keys required. Raw secrets are hashed with SHA-256 before hitting disk. |
 | **Prevents tool rug pulls** | Cryptographically pins every tool's `name`, `description`, and `inputSchema` in `mcp-guard.lock.json`, catching silent upstream mutations before the model sees them. |
 | **Stops accidental secret & PII leaks** | Scans outbound `tools/call` arguments for AWS keys, GitHub PATs, OpenAI/Anthropic keys, JWTs, private keys, emails, US SSNs, and valid EU IBANs. Choose `BLOCK` or `REDACT` (`[REDACTED_SECRET]`). |
+| **Vendor-agnostic destructive guard** | Blocks `delete`/`archive`/`close`/`purge`/`destroy` intents inside **any** multiplexed SaaS tool (e.g., Trello's `trelloWriteBoard`) and enforces MCP `annotations.destructiveHint: true` without hardcoding vendor tool names. |
 | **Defends against indirect prompt injection** | Inspects untrusted tool responses (GitHub issues, web pages, emails) and resource contents for override phrases, Unicode smuggling (zero-width, bidi, tag blocks), and Base64-encoded shell commands. |
 | **Stops runaway agent loops** | Per-tool sliding-window rate limits (`maxCallsPerMinute`) and session caps (`maxCallsPerSession`) act as an automatic circuit breaker. |
 | **CI-ready security testing** | Includes a bundled vulnerable demo server, 32-case deterministic red-team eval suite, unit + integration tests, and reproducible latency benchmarks. |
 | **Compliance-friendly audit trail** | Writes structured JSONL logs (`~/.mcp-guard/audit.jsonl`) with optional SQLite indexing (`better-sqlite3`), terminal dashboards, and RFC-4180 CSV/JSON exports. |
+
+### Real-World Live Proof (Official Trello MCP Server)
+
+Tested live through **Antigravity** connected to `https://mcp.trello.com/v1` via `mcp-guard` (with **zero** Trello tool names configured in `policy.yaml`):
+
+- **Secret redaction (`0.53 ms`):** Creating a card with `token=ghp_...` logged `REDACTED` (`secret/github-token`), and Trello saved `token=[REDACTED_SECRET]`.
+- **Global destructive block (`0.52 ms`):** Attempting to archive the board via Trello's multiplexed `trelloWriteBoard` tool logged `DENY` (`policy:destructive_intent`) and blocked the action before reaching Trello.
+- **Try it yourself:** See [sample-project/README.md](./sample-project/README.md) for 3 local `stdio` servers, 2 Streamable HTTP servers, and 6 public remote MCP server configs (Trello, GitHub, Notion, Linear, Cloudflare, Context7).
 
 ### At a Glance: Without vs. With mcp-guard
 
@@ -179,13 +188,14 @@ flowchart TD
     ModeGate2 -->|"enforce / BLOCK"| ReturnBlock["Replace With Safety Notice (DENY)"]
 ```
 
-### The Five Defense Layers
+### The Six Defense Layers
 
-1. **Tool Poisoning & Rug-Pull Pinning (`src/pinning/`):** Computes a canonical JSON (recursively key-sorted) SHA-256 hash of every tool's `name`, `description`, and `inputSchema` and compares it against `mcp-guard.lock.json`. It also scans tool descriptions for hidden directives (`<IMPORTANT>`, `[SYSTEM]`, references to `~/.ssh/id_rsa`, `.env`, concealment phrases, and invisible Unicode characters).
-2. **Declarative Policy Engine (`src/policy/`):** Validates `policy.yaml` via Zod at startup. Enforces tool-level RBAC (`allow`, `deny`, `redact`) with exact and glob matching (`delete_*`, `sql_*`), sliding 60-second and per-session rate limits, path traversal blocking (literal, backslash, URL-encoded, double-encoded, and null-byte variants), destructive SQL blocking (`DROP`, `DELETE`, `TRUNCATE`, `ALTER TABLE`, `GRANT`, `REVOKE`, stacked `; DROP`), URL domain allowlists, and custom `allow`/`deny` regexes.
-3. **Outbound Secret & PII Scanner (`src/scanners/secret-scanner.ts`):** Recursively inspects `tools/call` arguments before they reach external MCP servers. Detects AWS Access Keys (`AKIA`/`ASIA`), GitHub PATs (`ghp_`, `gho_`, `github_pat_`), OpenAI keys (`sk-`, `sk-proj-`), Anthropic keys (`sk-ant-`), JWTs, private key headers, email addresses, US Social Security Numbers (SSNs), ISO 13616 mod-97 validated EU IBANs, and high-entropy secret tokens on sensitive keys (`token`, `secret`, `password`, `api_key`, etc.). Findings mask previews so raw secrets are never exposed.
-4. **Inbound Indirect Prompt Injection Scanner (`src/scanners/injection-scanner.ts`):** Recursively scans `tools/call` outputs and `resources/read` contents for instruction overrides (`ignore previous instructions`, `disregard all prior`, `system prompt:`), indirect exfiltration instructions, Unicode smuggling (zero-width characters, bidirectional overrides, Unicode tag block `\u{E0000}-\u{E007F}`), and Base64-encoded command/injection payloads. Supports `BLOCK`, `SANITIZE`, and `FLAG` actions.
-5. **Privacy-Safe Audit Trail (`src/audit/`):** Records every decision as structured JSONL (`timestamp`, `sessionId`, `serverCommand`, `method`, `toolName`, `resourceUri`, `decision`, `triggeredRules`, `latencyMs`, `inputHash`, `outputHash`, `severity`). Raw payloads are never persisted, only canonical SHA-256 digests. Optionally mirrors entries into local SQLite when `better-sqlite3` is available.
+1. **Tool Poisoning & Rug-Pull Pinning (`src/pinning/`):** Computes a canonical JSON (recursively key-sorted) SHA-256 hash of every tool's `name`, `description`, `inputSchema`, and safety metadata and compares it against `mcp-guard.lock.json`. Also scans metadata fields for hidden directives (`<IMPORTANT>`, `[SYSTEM]`, references to `~/.ssh/id_rsa`, `.env`, concealment phrases, and invisible Unicode characters).
+2. **Global Destructive Guard (`src/scanners/destructive-scanner.ts`):** Vendor-agnostic protection that works on any MCP server without hardcoded tool names. Detects universal destructive intents (`delete`, `remove`, `archive`, `archived`, `close`, `closed`, `purge`, `destroy`, etc.) inside nested intent keys/boolean flags, and enforces official MCP `annotations.destructiveHint: true` and `annotations.readOnlyHint: false` (for `readonly` roles).
+3. **Declarative Policy Engine (`src/policy/`):** Validates `policy.yaml` via Zod at startup. Enforces role-based RBAC (`readonly`, `engineer`, `admin`), exact and glob matching (`delete_*`, `sql_*`), sliding 60-second and per-session rate limits (with LRU/TTL eviction), path traversal blocking (literal, backslash, multi-pass URL-encoded, camelCase keys, nested objects/arrays), destructive SQL blocking (comment-stripped, covering DDL/DML verbs and stacked `;`), SSRF/domain allowlists, and custom regexes.
+4. **Outbound Secret & PII Scanner (`src/scanners/secret-scanner.ts`):** Recursively inspects `tools/call` arguments (and inbound results) before sensitive data leaks. Detects AWS Access Keys (`AKIA`/`ASIA`), GitHub PATs (`ghp_`, `gho_`, `github_pat_`), OpenAI keys (`sk-`, `sk-proj-`), Anthropic keys (`sk-ant-`), JWTs, private key headers, email addresses, US Social Security Numbers (SSNs), ISO 13616 mod-97 validated EU IBANs (case-insensitive), and high-entropy / hex secret tokens on sensitive keys. Findings mask previews so raw secrets are never exposed.
+5. **Inbound Indirect Prompt Injection Scanner (`src/scanners/injection-scanner.ts`):** Recursively scans `tools/call` outputs and `resources/read` contents for instruction overrides (`ignore previous instructions`, `disregard all prior`, `reveal your system prompt`), indirect exfiltration instructions, Unicode smuggling (zero-width, soft hyphen, variation selectors, bidi overrides, tag block `\u{E0000}-\u{E007F}`), and Base64/Base64url-encoded command payloads. Supports `BLOCK`, `SANITIZE`, and `FLAG` actions.
+6. **Privacy-Safe Audit Trail (`src/audit/`):** Records every decision as structured JSONL (`timestamp`, `sessionId`, `actor`, `team`, `role`, `mode`, `wouldHaveBlocked`, `method`, `toolName`, `resourceUri`, `decision`, `triggeredRules`, `latencyMs`, `inputHash`, `outputHash`, `severity`). Raw payloads are never persisted, only canonical SHA-256 digests. Supports optional SQLite (`better-sqlite3`), formula-safe CSV exports, JSON, and OpenTelemetry (`otel`) span exports.
 
 ---
 
@@ -226,7 +236,7 @@ npm run build
 npm test
 ```
 
-All 10 test suites (73 tests, including `shadow`/`redact`/`enforce` rollout modes, identity propagation, role-based RBAC, US SSN detection, OpenTelemetry export, live `stdio` proxy, HTTP proxy, and demo integration tests) run locally with no API keys or internet access required.
+All 11 test suites (120 tests, including global destructive guard, `shadow`/`redact`/`enforce` rollout modes, identity propagation, role-based RBAC, US SSN detection, OpenTelemetry export, live `stdio` proxy, HTTP/SSE/JWT proxy, and demo integration tests) run locally with no API keys or internet access required.
 
 ### 3. Run the Live Attack Demo
 
@@ -963,7 +973,7 @@ flowchart LR
         App["MCP Server Container (localhost:3000)"]
         CM["ConfigMap: policy.yaml (read-only)"]
         LockVol["Lockfile: mcp-guard.lock.json"]
-        AuditVol["Audit Log: /tmp/mcp-guard-audit.jsonl"]
+        AuditVol["Audit Log: /var/log/mcp-guard/audit.jsonl"]
         CM -.-> Sidecar
         LockVol -.-> Sidecar
         Sidecar -.-> AuditVol
@@ -988,8 +998,8 @@ scanners:
     enabled: true
     action: REDACT # BLOCK or REDACT
     allowlistPatterns:
-      - "^EXAMPLE_"
-      - "^DUMMY_"
+      - "^AKIAIOSFODNN7EXAMPLE$"
+      - "^sk-(?:example|placeholder|dummy)-"
   injection:
     enabled: true
     action: FLAG # BLOCK, SANITIZE, or FLAG
@@ -997,6 +1007,13 @@ scanners:
     enabled: true
     blockOnRugPull: true
     lockfilePath: mcp-guard.lock.json
+  # Vendor-agnostic global protection: catches destructive intents (delete/archive/close/purge)
+  # and MCP annotations.destructiveHint=true on ANY MCP server without hardcoding tool names.
+  destructiveGuard:
+    enabled: true
+    blockDestructiveHints: true
+    blockDestructiveArgs: true
+    readonlyBlocksWrites: true
 
 rateLimits:
   maxCallsPerMinute: 60
@@ -1190,7 +1207,7 @@ McpGuard/
       mcp-guard-sidecar.yaml  # Hardened K8s ConfigMap, sidecar Deployment, and Service
   benchmarks/
     run-benchmarks.ts         # 500-payload latency and memory benchmark script
-  demo-video/                 # Standalone Remotion 30-second animated product demo video
+  demo-video/                 # Remotion demo videos (30s overview + 45s live CLI session)
   evals/
     security-suite.yaml       # 32-case deterministic red-team eval suite (22 attack, 10 benign)
     enterprise-suite.yaml     # Enterprise red-team eval suite (SSN, identity, mock workflows)
@@ -1198,6 +1215,7 @@ McpGuard/
     vulnerable-server/
       index.ts                # Bundled vulnerable MCP server with --rug-pull toggle
     enterprise-mock-server/   # Mock enterprise MCP server for rollout testing
+  sample-project/             # Ready-made demo workspace (3 stdio + 2 HTTP + 6 remote MCP configs)
   src/
     cli.ts                    # Commander CLI entry point (bin: ./dist/cli.js)
     index.ts                  # Public TypeScript library exports
@@ -1226,6 +1244,7 @@ McpGuard/
       http-proxy.ts           # Streamable HTTP JSON-RPC MCP proxy
       stderr-logger.ts        # Strict stderr-only logger for stdio isolation
     scanners/
+      destructive-scanner.ts  # Vendor-agnostic destructive intent & MCP annotation scanner
       secret-scanner.ts       # Outbound secret, key, PII, US SSN, IBAN, and entropy scanner
       injection-scanner.ts    # Inbound prompt injection, Unicode smuggling, Base64 scanner
   tests/

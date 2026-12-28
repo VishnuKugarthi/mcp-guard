@@ -15,8 +15,8 @@ data:
         enabled: true
         action: REDACT
         allowlistPatterns:
-          - "^EXAMPLE_"
-          - "^DUMMY_"
+          - "^AKIAIOSFODNN7EXAMPLE$"
+          - "^sk-(?:example|placeholder|dummy)-"
       injection:
         enabled: true
         action: BLOCK
@@ -24,6 +24,11 @@ data:
         enabled: true
         blockOnRugPull: true
         lockfilePath: /etc/mcp-guard/mcp-guard.lock.json
+      destructiveGuard:
+        enabled: true
+        blockDestructiveHints: true
+        blockDestructiveArgs: true
+        readonlyBlocksWrites: true
 
     rateLimits:
       maxCallsPerMinute: 60

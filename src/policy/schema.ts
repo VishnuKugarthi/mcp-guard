@@ -151,10 +151,19 @@ export const ToolPoisoningConfigSchema = z.object({
   lockfilePath: z.string().min(1).optional(),
 });
 
+export const DestructiveGuardConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  blockDestructiveHints: z.boolean().default(true),
+  blockDestructiveArgs: z.boolean().default(true),
+  readonlyBlocksWrites: z.boolean().default(true),
+  extraDestructiveActions: z.array(z.string()).optional(),
+});
+
 export const ScannersConfigSchema = z.object({
   secrets: SecretScannerConfigSchema.optional(),
   injection: InjectionScannerConfigSchema.optional(),
   toolPoisoning: ToolPoisoningConfigSchema.optional(),
+  destructiveGuard: DestructiveGuardConfigSchema.optional(),
 });
 export type ScannersConfig = z.infer<typeof ScannersConfigSchema>;
 
